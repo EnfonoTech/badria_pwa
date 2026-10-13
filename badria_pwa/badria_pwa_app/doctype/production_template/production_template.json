@@ -15,6 +15,12 @@
   "default_source_warehouse",
   "column_break_warehouse",
   "default_target_warehouse",
+  "section_break_production",
+  "ball_weight",
+  "balls_per_batch",
+  "column_break_production",
+  "flour_bag_weight",
+  "max_frying_loss_pct",
   "section_break_items",
   "items"
  ],
@@ -78,6 +84,39 @@
    "options": "Warehouse"
   },
   {
+   "fieldname": "section_break_production",
+   "fieldtype": "Section Break",
+   "label": "Production Defaults"
+  },
+  {
+   "default": "0.94",
+   "fieldname": "ball_weight",
+   "fieldtype": "Float",
+   "label": "Ball Weight (Kg)"
+  },
+  {
+   "default": "120",
+   "fieldname": "balls_per_batch",
+   "fieldtype": "Int",
+   "label": "Balls per Batch"
+  },
+  {
+   "fieldname": "column_break_production",
+   "fieldtype": "Column Break"
+  },
+  {
+   "default": "45",
+   "fieldname": "flour_bag_weight",
+   "fieldtype": "Float",
+   "label": "Flour Bag Weight (Kg)"
+  },
+  {
+   "default": "10",
+   "fieldname": "max_frying_loss_pct",
+   "fieldtype": "Percent",
+   "label": "Max Frying Loss %"
+  },
+  {
    "fieldname": "section_break_items",
    "fieldtype": "Section Break",
    "label": "Items"
@@ -92,7 +131,7 @@
  ],
  "index_web_pages_for_search": 1,
  "links": [],
- "modified": "2026-08-11 12:00:00.000000",
+ "modified": "2026-10-13 00:00:00.000000",
  "modified_by": "Administrator",
  "module": "Badria PWA App",
  "name": "Production Template",

@@ -120,15 +120,23 @@ async function load_template(frm, template, append_mode) {
 		return;
 	}
 
-	const stock_entry_type = await frappe.db.get_value(
-		"Production Template",
-		template,
-		"stock_entry_type"
-	);
-	const tpl_type = (stock_entry_type.message || {}).stock_entry_type;
-	if (tpl_type && tpl_type !== frm.doc.stock_entry_type) {
-		await frm.set_value("stock_entry_type", tpl_type);
+	const tpl = (
+		await frappe.db.get_value("Production Template", template, [
+			"stock_entry_type",
+			"ball_weight",
+			"balls_per_batch",
+			"flour_bag_weight",
+		])
+	).message || {};
+	if (tpl.stock_entry_type && tpl.stock_entry_type !== frm.doc.stock_entry_type) {
+		await frm.set_value("stock_entry_type", tpl.stock_entry_type);
 	}
+	// Production Data defaults; the user can still change them per entry.
+	await frm.set_value({
+		custom_ball_weight: tpl.ball_weight,
+		custom_balls_per_batch: tpl.balls_per_batch,
+		custom_flour_bag_weight: tpl.flour_bag_weight,
+	});
 
 	if (!append_mode) {
 		frm.clear_table("items");

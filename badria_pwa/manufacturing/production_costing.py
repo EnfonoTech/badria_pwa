@@ -39,6 +39,14 @@ KG = "Kg"
 
 
 class BadriaStockEntry(StockEntry):
+	def validate(self):
+		super().validate()
+		if is_production_entry(self):
+			# Late import: production_data imports from this module.
+			from badria_pwa.manufacturing.production_data import set_production_data
+
+			set_production_data(self)
+
 	def validate_repack_entry(self):
 		# Core insists on "Set Basic Rate Manually" for a multi-product
 		# Repack; a Production entry's rates are set by the allocation below.

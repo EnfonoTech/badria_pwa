@@ -35,14 +35,19 @@ class TestProductionCosting(FrappeTestCase):
 		if not frappe.db.exists("Stock Entry Type", PRODUCTION_STOCK_ENTRY_TYPE):
 			raise cls.skipTest(cls, "Production Stock Entry Type missing - run bench migrate")
 
-		group = frappe.db.get_value("Item Group", {"is_group": 0}, "name")
+		# Not "Wastage": rows in that group count as wastage, not product.
+		group = frappe.db.get_value("Item Group", {"is_group": 0, "name": ["!=", "Wastage"]}, "name")
 		_make_item(FLOUR, "Kg", group)
 		_make_item(OIL, "Kg", group)
 		_make_item(POUCH, "Nos", group)
 		_make_item(BOX, "Nos", group)
 		_make_item(FG_A, "Nos", group, weight=0.6, carton=8)
 		_make_item(FG_B, "Nos", group, weight=0.3, carton=10)
-		_make_item(WASTAGE, "Kg", group)
+		if not frappe.db.exists("Item Group", "Wastage"):
+			frappe.get_doc(
+				{"doctype": "Item Group", "item_group_name": "Wastage", "parent_item_group": "All Item Groups"}
+			).insert(ignore_permissions=True)
+		_make_item(WASTAGE, "Kg", "Wastage")
 		_make_item(NO_WEIGHT, "Nos", group)
 
 		frappe.delete_doc_if_exists("Packing Setting", FG_A)
@@ -58,6 +63,7 @@ class TestProductionCosting(FrappeTestCase):
 			}
 		).insert(ignore_permissions=True)
 
+		frappe.db.set_value("Item", FLOUR, "custom_count_as_flour", 1)
 		cls.receive({FLOUR: (100, 2.0), OIL: (20, 5.0), POUCH: (1000, 0.1), BOX: (200, 1.0)}, "2026-01-01")
 
 	def setUp(self):
@@ -84,8 +90,9 @@ class TestProductionCosting(FrappeTestCase):
 		se.submit()
 		return se
 
-	def make_entry(self, outputs, inputs=None, additional_cost=0, submit=False):
+	def make_entry(self, outputs, inputs=None, additional_cost=0, submit=False, **fields):
 		se = frappe.new_doc("Stock Entry")
+		se.update(fields)
 		se.stock_entry_type = PRODUCTION_STOCK_ENTRY_TYPE
 		se.company = self.company
 		se.set_posting_time = 1
@@ -193,6 +200,35 @@ class TestProductionCosting(FrappeTestCase):
 			)[0][0]
 			self.assertEqual(flt(credited, 2), amount, f"additional cost {amount}")
 			self.assertEqual(_stock_adjustment_balance(se), 0, f"additional cost {amount}")
+
+	def test_production_data_weight_analysis(self):
+		# 30 kg flour + 5 kg oil -> 50 balls x 0.94 = 47 kg dough; products
+		# 5 Carton A (24 kg) + 60 B (18 kg), wastage 3 kg.
+		se = self.make_entry(
+			[(FG_A, 5, "Carton"), (FG_B, 60, "Nos"), (WASTAGE, 3, "Kg")],
+			inputs=[(FLOUR, 30), (OIL, 5)],
+			custom_no_of_balls=50,
+			custom_no_of_batches=1,
+		)
+		self.assertEqual(flt(se.custom_ball_weight), 0.94)  # default, no template
+		self.assertEqual(flt(se.custom_raw_material_weight, 2), 35)
+		self.assertEqual(flt(se.custom_dough_weight, 2), 47)
+		self.assertEqual(flt(se.custom_water_weight, 2), 12)
+		self.assertEqual(flt(se.custom_final_product_weight, 2), 42)
+		self.assertEqual(flt(se.custom_wastage_weight, 2), 3)
+		self.assertEqual(flt(se.custom_frying_loss, 2), 2)
+		self.assertAlmostEqual(flt(se.custom_frying_loss_pct), 2 / 47 * 100, places=4)
+		self.assertAlmostEqual(flt(se.custom_flour_bags), 30 / 45, places=6)
+		self.assertAlmostEqual(flt(se.custom_weight_per_bag), 42 / (30 / 45), places=4)
+		self.assertEqual(se.custom_extra_balls, 50 - 120)
+
+		# Too few balls: products + wastage outweigh the dough -> warning, still saved.
+		frappe.local.message_log = []
+		se.custom_no_of_balls = 40
+		se.save()
+		self.assertLess(flt(se.custom_frying_loss), 0)
+		messages = [frappe.parse_json(m).get("message", "") for m in frappe.local.message_log]
+		self.assertTrue(any("negative" in m for m in messages), messages)
 
 	def test_loose_pieces_get_pouch_but_no_box(self):
 		# 8 loose pieces are a full carton's worth, but loose stock is not boxed.
