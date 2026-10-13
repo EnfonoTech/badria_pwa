@@ -21,6 +21,7 @@
   "column_break_production",
   "flour_bag_weight",
   "max_frying_loss_pct",
+  "combined_wastage_item",
   "section_break_items",
   "items"
  ],
@@ -117,6 +118,12 @@
    "label": "Max Frying Loss %"
   },
   {
+   "fieldname": "combined_wastage_item",
+   "fieldtype": "Link",
+   "label": "Combined Wastage Item",
+   "options": "Item"
+  },
+  {
    "fieldname": "section_break_items",
    "fieldtype": "Section Break",
    "label": "Items"
@@ -131,7 +138,7 @@
  ],
  "index_web_pages_for_search": 1,
  "links": [],
- "modified": "2026-10-13 00:00:00.000000",
+ "modified": "2026-10-13 12:00:00.000000",
  "modified_by": "Administrator",
  "module": "Badria PWA App",
  "name": "Production Template",

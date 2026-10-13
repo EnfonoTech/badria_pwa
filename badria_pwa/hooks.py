@@ -57,6 +57,7 @@ fixtures = [
 					"Stock Entry-custom_shift_employees_section",
 					"Stock Entry-custom_shift_employees",
 					"Stock Entry-custom_production_template",
+					"Stock Entry-custom_wastage_source",
 					"Stock Entry-custom_packing_allocation_section",
 					"Stock Entry-custom_packing_allocation",
 					"Stock Entry Detail-custom_is_auto_packing",

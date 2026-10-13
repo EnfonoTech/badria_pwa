@@ -230,6 +230,23 @@ class TestProductionCosting(FrappeTestCase):
 		messages = [frappe.parse_json(m).get("message", "") for m in frappe.local.message_log]
 		self.assertTrue(any("negative" in m for m in messages), messages)
 
+	def test_combine_wastage_makes_one_repack(self):
+		from badria_pwa.manufacturing.wastage import make_wastage_repack
+
+		_make_item("_BPT Wastage Mixed", "Kg", "Wastage")
+		se = self.standard_entry(submit=True)
+		name = make_wastage_repack(se.name, "_BPT Wastage Mixed")
+		repack = frappe.get_doc("Stock Entry", name)
+		self.assertEqual((repack.purpose, repack.docstatus, repack.custom_wastage_source), ("Repack", 0, se.name))
+		self.assertEqual(
+			[(r.item_code, flt(r.qty), bool(r.t_warehouse)) for r in repack.items],
+			[(WASTAGE, 3, False), ("_BPT Wastage Mixed", 3, True)],
+		)
+		repack.submit()
+		self.assertEqual(flt(repack.value_difference, 2), 0)
+		# A second click opens the same entry instead of combining twice.
+		self.assertEqual(make_wastage_repack(se.name, "_BPT Wastage Mixed"), name)
+
 	def test_loose_pieces_get_pouch_but_no_box(self):
 		# 8 loose pieces are a full carton's worth, but loose stock is not boxed.
 		se = self.make_entry([(FG_A, 2, "Carton"), (FG_A, 8, "Nos")])

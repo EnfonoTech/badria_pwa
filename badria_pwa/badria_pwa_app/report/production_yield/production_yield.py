@@ -38,7 +38,28 @@ SUM_FIELDS = (
 
 def execute(filters=None):
 	filters = frappe._dict(filters or {})
-	return get_columns(filters), get_data(filters)
+	data = get_data(filters)
+	return get_columns(filters), data, None, get_chart(data)
+
+
+def get_chart(data):
+	"""Where the dough went, per row: final product, wastage and frying loss
+	as % of dough. Rows without a ball count have no dough and are skipped."""
+	rows = [r for r in data if not r.get("is_total") and flt(r.dough_kg)]
+	if not rows:
+		return None
+	return {
+		"data": {
+			"labels": [str(r.group) for r in rows],
+			"datasets": [
+				{"name": _("Final %"), "values": [flt(r.final_pct, 1) for r in rows]},
+				{"name": _("Wastage %"), "values": [flt(r.wastage_pct, 1) for r in rows]},
+				{"name": _("Frying Loss %"), "values": [flt(r.frying_loss_pct, 1) for r in rows]},
+			],
+		},
+		"type": "line",
+		"fieldtype": "Percent",
+	}
 
 
 def get_columns(filters):

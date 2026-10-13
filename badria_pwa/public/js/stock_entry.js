@@ -47,6 +47,13 @@ frappe.ui.form.on("Stock Entry", {
 				__("Template")
 			);
 		}
+		if (
+			frm.doc.docstatus === 1 &&
+			frm.doc.stock_entry_type === "Production" &&
+			get_wastage_rows(frm).length
+		) {
+			frm.add_custom_button(__("Combine Wastage"), () => combine_wastage(frm), __("Create"));
+		}
 	},
 
 	custom_production_template(frm) {
@@ -225,6 +232,88 @@ function save_as_template(frm) {
 			} catch (e) {
 				// server-side validation message is already shown
 			}
+		},
+	});
+	d.show();
+}
+
+// Combine Wastage: the produced wastage rows (Item Group "Wastage" or ticked
+// scrap) become one item through a draft Repack entry, made server-side by
+// badria_pwa.manufacturing.wastage. An entry already combined opens the
+// existing Repack instead of making a second one.
+function get_wastage_rows(frm) {
+	return (frm.doc.items || []).filter(
+		(r) => r.t_warehouse && !r.s_warehouse && (r.is_scrap_item || r.item_group === "Wastage")
+	);
+}
+
+async function combine_wastage(frm) {
+	const existing = (
+		await frappe.call({
+			method: "badria_pwa.manufacturing.wastage.get_wastage_repack",
+			args: { source_name: frm.doc.name },
+		})
+	).message;
+	if (existing) {
+		frappe.show_alert({ message: __("Wastage already combined in {0}", [existing]), indicator: "blue" });
+		frappe.set_route("Form", "Stock Entry", existing);
+		return;
+	}
+
+	const rows = get_wastage_rows(frm);
+	let default_item = null;
+	if (frm.doc.custom_production_template) {
+		default_item = (
+			await frappe.db.get_value(
+				"Production Template",
+				frm.doc.custom_production_template,
+				"combined_wastage_item"
+			)
+		).message?.combined_wastage_item;
+	}
+	const total_kg = rows.reduce((sum, r) => sum + flt(r.custom_weight_kg || r.transfer_qty), 0);
+	const summary = rows
+		.map((r) => `${frappe.utils.escape_html(r.item_code)}: ${format_number(r.transfer_qty, null, 2)} ${r.stock_uom}`)
+		.join("<br>");
+
+	const d = new frappe.ui.Dialog({
+		title: __("Combine Wastage"),
+		fields: [
+			{
+				fieldtype: "HTML",
+				options: `<p>${summary}</p><p><b>${__("Total")}: ${format_number(total_kg, null, 2)} Kg</b></p>`,
+			},
+			{
+				fieldname: "target_item",
+				fieldtype: "Link",
+				options: "Item",
+				label: __("Combined Wastage Item"),
+				reqd: 1,
+				default: default_item,
+			},
+			{
+				fieldname: "warehouse",
+				fieldtype: "Link",
+				options: "Warehouse",
+				label: __("Target Warehouse"),
+				reqd: 1,
+				default: rows[0].t_warehouse,
+				get_query: () => ({ filters: { company: frm.doc.company, is_group: 0 } }),
+			},
+		],
+		primary_action_label: __("Create Repack"),
+		async primary_action(values) {
+			d.hide();
+			const r = await frappe.call({
+				method: "badria_pwa.manufacturing.wastage.make_wastage_repack",
+				args: {
+					source_name: frm.doc.name,
+					target_item: values.target_item,
+					warehouse: values.warehouse,
+				},
+				freeze: true,
+			});
+			if (r.message) frappe.set_route("Form", "Stock Entry", r.message);
 		},
 	});
 	d.show();
