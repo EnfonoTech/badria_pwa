@@ -4,7 +4,7 @@ import frappe
 from frappe import _
 from frappe.query_builder import Order
 from frappe.query_builder.functions import Count, Sum
-from frappe.utils import cint, flt, getdate
+from frappe.utils import cint, flt, fmt_money, formatdate, getdate
 
 
 @frappe.whitelist()
@@ -23,10 +23,91 @@ def calculate_settlement(name):
     if getdate(doc.from_date) > getdate(doc.to_date):
         frappe.throw(_("From Date cannot be after To Date."))
 
-    values = _compute_settlement(doc)
+    values = compute_settlement_with_warnings(doc)
     frappe.db.set_value("Final Settlement", doc.name, values, update_modified=True)
 
     return values
+
+
+def compute_settlement_with_warnings(doc):
+    """Calculate the settlement and tell the user what is missing, without blocking.
+
+    Used by both Save (Sales) and the Calculate Settlement button.
+    """
+    values = _compute_settlement(doc)
+    warnings = _get_settlement_warnings(doc, values)
+    if warnings:
+        frappe.msgprint(
+            warnings, title=_("Please check this settlement"), indicator="orange", as_list=True
+        )
+    return values
+
+
+def _get_settlement_warnings(doc, values):
+    warnings = []
+    if doc.settlement_type == "Sales":
+        warnings += _get_sales_warnings(doc, values)
+
+    if not frappe.db.exists(
+        "Attendance",
+        {
+            "employee": doc.employee,
+            "docstatus": 1,
+            "attendance_date": ["between", [doc.from_date, doc.to_date]],
+        },
+    ):
+        warnings.append(_("No submitted Attendance found in this period."))
+
+    if not values["salary_structure"]:
+        warnings.append(_("No active Salary Structure Assignment for this employee."))
+
+    return warnings
+
+
+def _get_sales_warnings(doc, values):
+    from badria_pwa.api.sales_collection import count_invoices, get_permitted_warehouses_for_user
+
+    employee_name, user = frappe.db.get_value("Employee", doc.employee, ["employee_name", "user_id"])
+    warehouses = get_permitted_warehouses_for_user(user)
+
+    if not warehouses:
+        if user:
+            warnings = [
+                _("User {0} has no Warehouse permission. Add a User Permission for Warehouse.").format(user)
+            ]
+        else:
+            warnings = [
+                _("Employee {0} has no User ID. Set it in Employee > User ID.").format(
+                    employee_name or doc.employee
+                )
+            ]
+        if values["total_cash_collected"]:
+            warnings.append(
+                _("Total Cash Collected {0} was not checked against any payments: the amount already in the field was used.").format(
+                    fmt_money(values["total_cash_collected"])
+                )
+            )
+        return warnings
+
+    warnings = []
+    warehouse_names = ", ".join(warehouses)
+    if len(warehouses) > 1:
+        warnings.append(
+            _("User {0} has {1} Warehouse permissions. Sales from all of them were used: {2}.").format(
+                user, len(warehouses), warehouse_names
+            )
+        )
+
+    if not values["total_cash_collected"]:
+        if count_invoices(doc.from_date, doc.to_date, warehouses, doc.company):
+            warnings.append(_("No payments received for these invoices in this period."))
+        else:
+            warnings.append(
+                _("No submitted Sales Invoices found for warehouse {0} between {1} and {2}.").format(
+                    warehouse_names, formatdate(doc.from_date), formatdate(doc.to_date)
+                )
+            )
+    return warnings
 
 
 def _compute_settlement(doc):
@@ -163,8 +244,8 @@ def _production_field_defaults():
 def _compute_sales_incentive(doc, from_date, to_date):
     collection_totals = _get_sales_collection_totals(doc.employee, doc.company, from_date, to_date)
     if collection_totals is None:
-        # No linked Sales Person for this employee - nothing to derive from the
-        # Sales Collection Report, fall back to the manually entered field.
+        # Employee has no User ID, or that user has no Warehouse permission -
+        # nothing to derive, fall back to the manually entered field.
         total_cash_collected = flt(doc.total_cash_collected)
         total_sales_amount = 0.0
         total_outstanding_amount = 0.0

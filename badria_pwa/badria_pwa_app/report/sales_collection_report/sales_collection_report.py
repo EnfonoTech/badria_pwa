@@ -1,6 +1,7 @@
 # Copyright (c) 2026, Enfono and contributors
 # For license information, please see license.txt
 
+import frappe
 from frappe import _
 
 from badria_pwa.api.sales_collection import get_permitted_warehouses_for_user, get_sales_collection_data
@@ -20,9 +21,10 @@ def execute(filters=None):
 			return columns, [], None, None, _summary_cards(0, 0, 0, 0)
 
 	if not warehouse and not user:
-		# Nothing to scope by yet (first load, before a filter is picked) - show
-		# empty results instead of erroring.
-		return columns, [], None, None, _summary_cards(0, 0, 0, 0)
+		# No warehouse or user picked: every warehouse the viewer may see.
+		warehouse = _get_default_warehouses(filters.get("company"))
+		if not warehouse:
+			return columns, [], None, None, _summary_cards(0, 0, 0, 0)
 
 	result = get_sales_collection_data(
 		from_date=filters.get("from_date"),
@@ -40,6 +42,13 @@ def execute(filters=None):
 		totals["collection_percentage"],
 	)
 	return columns, result["rows"], None, None, report_summary
+
+
+def _get_default_warehouses(company=None):
+	permitted = get_permitted_warehouses_for_user(frappe.session.user)
+	if permitted:
+		return permitted
+	return frappe.get_all("Warehouse", filters={"company": company} if company else None, pluck="name")
 
 
 def _summary_cards(total_sales_amount, total_payment_collected, total_outstanding_amount, collection_percentage):
