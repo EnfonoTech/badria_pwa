@@ -297,7 +297,7 @@
   },
   {
    "depends_on": "eval:doc.settlement_type=='Sales'",
-   "description": "From the Sales Collection Report, for this employee's linked Sales Person over the settlement period.",
+   "description": "Employee > User ID > User's Warehouse permission > Sales Invoices from that warehouse > payments received in the period.",
    "fieldname": "total_sales_amount",
    "fieldtype": "Currency",
    "label": "Total Sales Amount",
@@ -316,7 +316,7 @@
   {
    "default": "0",
    "depends_on": "eval:doc.settlement_type=='Sales'",
-   "description": "From the Sales Collection Report when the employee has a linked Sales Person; otherwise entered manually.",
+   "description": "Employee > User ID > User's Warehouse permission > Sales Invoices from that warehouse > payments received in the period. Enter it manually only if the employee has no User ID or Warehouse permission.",
    "fieldname": "total_cash_collected",
    "fieldtype": "Currency",
    "label": "Total Cash Collected",
@@ -324,7 +324,7 @@
   },
   {
    "depends_on": "eval:doc.settlement_type=='Sales'",
-   "description": "From the Sales Collection Report, for this employee's linked Sales Person over the settlement period.",
+   "description": "Employee > User ID > User's Warehouse permission > Sales Invoices from that warehouse > payments received in the period.",
    "fieldname": "total_outstanding_amount",
    "fieldtype": "Currency",
    "label": "Total Outstanding Amount",
@@ -603,7 +603,7 @@
  "index_web_pages_for_search": 1,
  "is_submittable": 1,
  "links": [],
- "modified": "2026-07-18 14:52:12.206476",
+ "modified": "2026-12-15 15:00:00.000000",
  "modified_by": "Administrator",
  "module": "Badria PWA App",
  "name": "Final Settlement",

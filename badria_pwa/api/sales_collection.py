@@ -28,7 +28,25 @@ def get_permitted_warehouses_for_user(user):
 		"User Permission",
 		filters={"user": user, "allow": "Warehouse"},
 		pluck="for_value",
+		distinct=True,
+		order_by="for_value",
 	)
+
+
+def count_invoices(from_date, to_date, warehouse, company=None):
+	"""Number of submitted Sales Invoices dated in the period for the warehouse(s), paid or not."""
+	scope_sql, params = _scope_join("si", warehouse, None, "si_scope")
+	params.update(from_date=from_date, to_date=to_date, company=company)
+	return frappe.db.sql(
+		f"""
+		SELECT COUNT(*) FROM `tabSales Invoice` si
+		{scope_sql}
+		WHERE si.docstatus = 1 AND si.is_return = 0
+			AND si.posting_date BETWEEN %(from_date)s AND %(to_date)s
+			{"AND si.company = %(company)s" if company else ""}
+		""",
+		params,
+	)[0][0]
 
 
 def get_sales_collection_data(

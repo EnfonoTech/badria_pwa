@@ -6,6 +6,8 @@ from frappe import _
 from frappe.model.document import Document
 from frappe.utils import getdate
 
+from badria_pwa.api.final_settlement import compute_settlement_with_warnings
+
 
 class FinalSettlement(Document):
     def validate(self):
@@ -13,6 +15,12 @@ class FinalSettlement(Document):
             frappe.throw(_("From Date cannot be after To Date."))
         self.validate_below_minimum_salary_component()
         self.validate_overlapping_settlement_period()
+
+    def before_save(self):
+        # Frappe runs before_save only while the document is a draft, never on
+        # submit or after it, so a submitted settlement is not recalculated.
+        if self.settlement_type == "Sales" and self.employee and self.from_date and self.to_date:
+            self.update(compute_settlement_with_warnings(self))
 
     def validate_below_minimum_salary_component(self):
         if not self.below_minimum_salary_component:

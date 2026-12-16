@@ -13,7 +13,7 @@ import frappe
 from frappe.tests.utils import FrappeTestCase
 from frappe.utils import getdate
 
-from badria_pwa.api.final_settlement import _compute_settlement, _get_attendance
+from badria_pwa.api.final_settlement import _compute_settlement, _get_attendance, _get_sales_warnings
 
 
 class IntegrationTestFinalSettlement(FrappeTestCase):
@@ -308,3 +308,40 @@ class IntegrationTestFinalSettlement(FrappeTestCase):
         # Sales: 2 Present + 1 paid Sick Leave day = 3. The LWP day and the
         # Absent day do not add to payment days.
         self.assertEqual(_get_attendance(employee, from_date, to_date, "Sales"), 3.0)
+
+    def test_sales_settlement_calculates_on_save_but_production_does_not(self):
+        for settlement_type, calls in (("Sales", 1), ("Production", 0)):
+            doc = frappe.new_doc("Final Settlement")
+            doc.update(
+                {
+                    "employee": "_TEST-EMP-001",
+                    "settlement_type": settlement_type,
+                    "from_date": "2026-11-01",
+                    "to_date": "2026-11-30",
+                }
+            )
+            with patch(
+                "badria_pwa.badria_pwa_app.doctype.final_settlement.final_settlement.compute_settlement_with_warnings",
+                return_value={"net_sales": 10000},
+            ) as compute:
+                doc.before_save()
+            self.assertEqual(compute.call_count, calls)
+            self.assertEqual(doc.net_sales or 0, 10000 * calls)
+
+    def get_sales_warnings(self, user, warehouses, collected=0, invoices=0):
+        doc = frappe._dict(employee="E1", company="C", from_date="2026-11-01", to_date="2026-11-30")
+        with (
+            patch("badria_pwa.api.final_settlement.frappe.db.get_value", return_value=("Kayum Miah", user)),
+            patch("badria_pwa.api.sales_collection.get_permitted_warehouses_for_user", return_value=warehouses),
+            patch("badria_pwa.api.sales_collection.count_invoices", return_value=invoices),
+        ):
+            return " ".join(_get_sales_warnings(doc, {"total_cash_collected": collected}))
+
+    def test_sales_warnings_say_what_is_missing(self):
+        self.assertIn("Kayum Miah has no User ID", self.get_sales_warnings(None, []))
+        self.assertIn("was not checked", self.get_sales_warnings(None, [], collected=100))
+        self.assertIn("x@y.com has no Warehouse permission", self.get_sales_warnings("x@y.com", []))
+        self.assertIn("No submitted Sales Invoices found for warehouse W1", self.get_sales_warnings("x@y.com", ["W1"]))
+        self.assertIn("No payments received", self.get_sales_warnings("x@y.com", ["W1"], invoices=2))
+        self.assertIn("W1, W2", self.get_sales_warnings("x@y.com", ["W1", "W2"], collected=100))
+        self.assertEqual(self.get_sales_warnings("x@y.com", ["W1"], collected=100), "")
